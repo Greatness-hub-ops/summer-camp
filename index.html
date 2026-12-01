@@ -233,6 +233,13 @@ main{padding:0 16px calc(var(--sab) + 120px);max-width:560px;margin:0 auto}
 .contact-row{display:flex;gap:8px;flex-wrap:wrap}
 .contact-row a{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 14px;border-radius:999px;background:var(--card-2);text-decoration:none;font-weight:600;font-size:13px}
 .contact-row a.wa{background:var(--lime);color:var(--lime-ink)}
+.needline{margin-top:10px;font-size:14px;color:var(--muted);font-weight:500}
+.needline b{color:var(--lime);font-family:var(--display);font-weight:800;font-size:17px}
+.fund{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:10px;padding:4px 16px 14px}
+.fund .k{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.fund .v{display:block;font-family:var(--display);font-weight:800;font-size:26px;color:var(--lime);letter-spacing:-.02em;line-height:1.1}
+.fund .v.small{font-size:17px;color:var(--ink);margin-top:6px}
+.fundnote{margin:0 16px 12px;font-size:12.5px;color:#FFC14D;font-weight:600}
 .editlink{margin-top:10px;font-size:13px;font-weight:600;color:var(--lime);text-decoration:underline;text-underline-offset:3px}
 .options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .opt{display:flex;align-items:center;gap:10px;padding:13px;border-radius:16px;border:1.5px solid var(--line-2);font-weight:600;font-size:14px;text-align:left}
@@ -485,7 +492,13 @@ function settings() { return (S.data && S.data.settings) || {}; }
 function people() { return (S.data && S.data.people) || []; }
 function leaders() { return (S.data && S.data.leaders) || []; }
 function notesFor(id) { return ((S.data && S.data.notes) || []).filter(function (n) { return n.personId === id; }).sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; }); }
-function sponsorAmt(p) { return p.status === 'sponsor' ? (Number(p.sponsorAmount) || 0) : 0; }
+/* Sponsorship: leaders type what the young person can CONTRIBUTE towards the ticket.
+   What we must fundraise for them is the ticket price minus that contribution (never below R0). */
+function ticketPrice() { return Number(settings().ticketPrice) > 0 ? Number(settings().ticketPrice) : 1200; }
+function hasContribution(p) { return p.sponsorAmount !== '' && p.sponsorAmount !== null && p.sponsorAmount !== undefined && !isNaN(Number(p.sponsorAmount)); }
+function contribution(p) { return hasContribution(p) ? Math.max(0, Number(p.sponsorAmount)) : 0; }
+function needFor(p) { return p.status === 'sponsor' && hasContribution(p) ? Math.max(0, ticketPrice() - contribution(p)) : 0; }
+function sponsorAmt(p) { return needFor(p); }
 
 var toastT;
 function toast(msg, err) {
@@ -766,7 +779,7 @@ function viewNav(screen) {
 function attentionList() {
   var today = isoDate(new Date()); var wk = new Date(); wk.setDate(wk.getDate() + 7); var soon = isoDate(wk);
   return people().filter(function (p) {
-    return (p.status === 'confirming' && p.confirmBy && p.confirmBy <= soon) || (p.status === 'sponsor' && !Number(p.sponsorAmount));
+    return (p.status === 'confirming' && p.confirmBy && p.confirmBy <= soon) || (p.status === 'sponsor' && !hasContribution(p));
   }).sort(function (a, b) { return (a.confirmBy || '9') < (b.confirmBy || '9') ? -1 : 1; });
   void today;
 }
@@ -804,7 +817,7 @@ function viewHome() {
   h += '<div class="cards">' +
     '<button class="card mint" data-act="tab" data-tab="reports"><span class="tag">Going</span><div class="big">' + c.bought + '<small>of ' + all.length + '</small></div><div class="cap">have bought a ticket</div>' +
       '<div class="ring"><div class="prog"><i style="width:' + pct + '%"></i></div><div class="cap" style="margin-top:8px">' + pct + '% of the tribe · ' + (c.looking + c.confirming) + ' more on the way</div></div></button>' +
-    '<button class="card cream" data-act="tab" data-tab="reports"><span class="tag">Sponsorship</span><div class="big">' + (spTotal ? fmtR(spTotal) : c.sponsor) + '</div><div class="cap">' + (spTotal ? c.sponsor + ' young ' + (c.sponsor === 1 ? 'person needs' : 'people need') + ' help' : (c.sponsor === 1 ? 'needs help' : 'need help')) + '</div></button>' +
+    '<button class="card cream" data-act="tab" data-tab="reports"><span class="tag">To fundraise</span><div class="big">' + (spTotal ? fmtR(spTotal) : c.sponsor) + '</div><div class="cap">' + (spTotal ? c.sponsor + ' young ' + (c.sponsor === 1 ? 'person needs' : 'people need') + ' help' : (c.sponsor === 1 ? 'needs help' : 'need help')) + '</div></button>' +
     '<div class="card dark"><div class="cap muted" style="margin:0 0 10px">Quick actions</div><div class="quickrow">' +
       '<button data-act="add" aria-label="Add a young person">' + ICON.plus + '<span>Add</span></button>' +
       '<button data-act="copySummary" aria-label="Copy a WhatsApp summary">' + ICON.share + '<span>Share</span></button>' +
@@ -841,7 +854,7 @@ function viewList(list, title, kind) {
     return '<button class="chip' + (s.code === 'none' ? ' ghost' : '') + '" style="--c:' + s.c + '" data-act="filter" data-code="' + s.code + '" aria-pressed="' + (S.filter === s.code) + '"><i></i><b>' + counts[s.code] + '</b> ' + esc(s.short) + '</button>';
   }).join('');
   var sponsorTotal = sum(list, sponsorAmt);
-  var sub = total ? going + ' of ' + total + ' have a ticket' + (counts.sponsor ? ', ' + counts.sponsor + ' need sponsorship' + (sponsorTotal ? ' (' + fmtR(sponsorTotal) + ')' : '') : '') : 'No one here yet';
+  var sub = total ? going + ' of ' + total + ' have a ticket' + (counts.sponsor ? ', ' + counts.sponsor + ' need sponsorship' + (sponsorTotal ? ' (' + fmtR(sponsorTotal) + ' to fundraise)' : '') : '') : 'No one here yet';
   var q = S.search.trim().toLowerCase();
   var shown = list.filter(function (p) { return (!S.filter || (p.status || 'none') === S.filter) && (!q || p.name.toLowerCase().indexOf(q) >= 0 || tel(p.contact).indexOf(q.replace(/\s/g, '')) >= 0); }).sort(sortByName);
   var tparts = String(title).split(' (');
@@ -873,7 +886,7 @@ function rowHtml(p, kind) {
   var meta = ['<span>' + bits.join(' · ') + '</span>'];
   if (p.latestNote) meta.push('<span class="nt">' + esc(p.latestNote.length > 70 ? p.latestNote.slice(0, 68) + '…' : p.latestNote) + '</span>');
   return '<button class="person" data-act="open" data-kind="' + kind + '" data-id="' + esc(p.id) + '"><span class="ini' + (kind === 'leaders' && p.avatar ? ' has' : '') + '">' + (kind === 'leaders' ? face(p, 40) : esc(initials(p.name))) + '</span><div class="who"><div class="name">' + esc(p.name) + (p.isNew ? '<span class="new">new</span>' : '') + '</div><div class="meta">' + meta.map(function (m) { return '<span>' + m + '</span>'; }).join('') + '</div></div>' +
-    '<span class="pill" style="--c:' + s.c + ';--bgc:' + s.bg + '"><i></i>' + esc(s.short) + (p.status === 'sponsor' && Number(p.sponsorAmount) ? ' <span class="amt">' + fmtR(p.sponsorAmount) + '</span>' : '') + '</span></button>';
+    '<span class="pill" style="--c:' + s.c + ';--bgc:' + s.bg + '"><i></i>' + esc(s.short) + (p.status === 'sponsor' && hasContribution(p) ? ' <span class="amt">' + fmtR(needFor(p)) + ' needed</span>' : '') + '</span></button>';
 }
 
 /* ---- Reports: only what helps decide who is going and who needs help ---- */
@@ -886,7 +899,7 @@ function viewReports() {
     '<div class="bar">' + STATUS.filter(function (s) { return s.code !== 'none' && c[s.code]; }).map(function (s) { return '<span style="width:' + (100 * c[s.code] / Math.max(all.length, 1)) + '%;background:' + s.c + '"></span>'; }).join('') + '</div>' +
     '<p class="muted" style="margin:0;font-size:13.5px;font-weight:600">Up to <b style="color:var(--ink)">' + possible + '</b> could come if everyone looking, confirming or sponsored gets there. ' + c.none + ' still need to be asked.</p></div>';
   h += '<div class="tiles" style="margin-top:14px">' + STATUS.map(function (s) {
-    return '<div class="tile" style="--c:' + s.c + '"><div class="v">' + c[s.code] + '</div><div class="l">' + esc(s.label) + '</div>' + (s.code === 'sponsor' && sponsorTotal ? '<div class="x">' + fmtR(sponsorTotal) + ' needed</div>' : '') + '</div>';
+    return '<div class="tile" style="--c:' + s.c + '"><div class="v">' + c[s.code] + '</div><div class="l">' + esc(s.label) + '</div>' + (s.code === 'sponsor' && sponsorTotal ? '<div class="x">' + fmtR(sponsorTotal) + ' to fundraise</div>' : '') + '</div>';
   }).join('') + '</div>';
   // per RDG
   h += '<div class="panel" style="margin-top:14px"><div class="ph"><h3>By RDG</h3><span class="muted">tickets of total</span></div>' + RDGS.map(function (r) {
@@ -895,8 +908,15 @@ function viewReports() {
   }).join('') + '</div>';
   // needs help
   var sp = all.filter(function (p) { return p.status === 'sponsor'; }).sort(sortByName);
-  h += '<div class="panel"><div class="ph"><h3>Needs sponsorship</h3><span class="muted">' + sp.length + (sponsorTotal ? ', ' + fmtR(sponsorTotal) : '') + '</span></div>' + (sp.length ? sp.map(function (p) {
-    return '<button class="line" data-act="open" data-kind="people" data-id="' + esc(p.id) + '" style="width:100%;text-align:left"><span class="l">' + esc(p.name) + '<span class="s">' + esc(RDG[p.rdg] ? RDG[p.rdg].label : '') + (p.latestNote ? ', ' + esc(p.latestNote) : '') + '</span></span><span class="r">' + (Number(p.sponsorAmount) ? fmtR(p.sponsorAmount) : 'amount?') + '</span></button>';
+  var spIn = sp.filter(hasContribution), spMissing = sp.length - spIn.length;
+  var spContrib = sum(spIn, contribution);
+  h += '<div class="panel"><div class="ph"><h3>Needs sponsorship</h3><span class="muted">' + sp.length + ' young ' + (sp.length === 1 ? 'person' : 'people') + '</span></div>' +
+    (sp.length ? '<div class="fund"><div><span class="k">To fundraise</span><span class="v">' + fmtR(sponsorTotal) + '</span></div>' +
+      '<div><span class="k">They can put in</span><span class="v small">' + fmtR(spContrib) + '</span></div>' +
+      '<div><span class="k">Ticket price</span><span class="v small">' + fmtR(ticketPrice()) + '</span></div></div>' +
+      (spMissing ? '<div class="fundnote">' + spMissing + ' still ' + (spMissing === 1 ? 'needs' : 'need') + ' a contribution amount, so the total will grow once ' + (spMissing === 1 ? 'it is' : 'they are') + ' added.</div>' : '') : '') +
+    (sp.length ? sp.map(function (p) {
+    return '<button class="line" data-act="open" data-kind="people" data-id="' + esc(p.id) + '" style="width:100%;text-align:left"><span class="l">' + esc(p.name) + '<span class="s">' + esc(RDG[p.rdg] ? RDG[p.rdg].label : '') + (p.latestNote ? ', ' + esc(p.latestNote) : '') + '</span></span><span class="r">' + (hasContribution(p) ? fmtR(needFor(p)) + '<span class="s" style="text-align:right">can pay ' + fmtR(contribution(p)) + '</span>' : 'amount?') + '</span></button>';
   }).join('') : '<div class="empty">No one needs sponsorship right now.</div>') + '</div>';
   var cf = all.filter(function (p) { return p.status === 'confirming'; }).sort(function (a, b) { return (a.confirmBy || '9') < (b.confirmBy || '9') ? -1 : 1; });
   var today = isoDate(new Date());
@@ -922,7 +942,7 @@ function summaryText() {
   lines.push((st.campName || 'Summer Camp') + ' update, ' + fmtDate(isoDate(new Date())));
   lines.push('Tickets bought: ' + c.bought + ' of ' + all.length);
   lines.push('Looking to buy: ' + c.looking + '   Confirming: ' + c.confirming);
-  lines.push('Need sponsorship: ' + c.sponsor + (sum(all, sponsorAmt) ? ' (' + fmtR(sum(all, sponsorAmt)) + ')' : ''));
+  lines.push('Need sponsorship: ' + c.sponsor + (sum(all, sponsorAmt) ? ' (' + fmtR(sum(all, sponsorAmt)) + ' to fundraise)' : ''));
   lines.push('Not coming: ' + c.no + '   Not yet asked: ' + c.none);
   lines.push('');
   RDGS.forEach(function (r) { var l = all.filter(function (p) { return p.rdg === r.code; }); lines.push(r.label + ': ' + count(l, 'bought') + ' of ' + l.length + ' bought, ' + count(l, 'none') + ' not asked'); });
@@ -991,10 +1011,16 @@ function viewSheet() {
 
 function recordFor(kind, id) { var list = kind === 'leaders' ? leaders() : people(); return list.filter(function (p) { return p.id === id; })[0]; }
 
+function needText(v, price) {
+  if (v === '' || v === null || v === undefined || isNaN(Number(v))) return 'Type what they can pay and the app works out what we need to fundraise.';
+  var need = Math.max(0, price - Math.max(0, Number(v)));
+  return need ? 'We need to fundraise <b>' + fmtR(need) + '</b> for them' : 'Their contribution covers the full ticket';
+}
+
 function sheetPerson(sh) {
   var p = recordFor(sh.kind, sh.id); if (!p) return '<h2>Not found</h2>';
   var d = sh.draft;
-  var st = settings(); var price = Number(st.ticketPrice) || 0;
+  var st = settings(); var price = ticketPrice();
   var h = '<h2>' + esc(p.name) + (p.isNew ? '<span class="new" style="font-size:11px;background:var(--lime);color:var(--forest);padding:2px 7px;border-radius:6px">new</span>' : '') + '</h2>' +
     '<div class="sub">' + esc(sh.kind === 'leaders' ? (p.group + ' leader') : (RDG[p.rdg] ? RDG[p.rdg].long : '')) + (sh.kind === 'people' ? (p.lastSeen ? ', last at youth ' + fmtDate(p.lastSeen) + (Number(p.fridays) ? ' (' + p.fridays + ' of the last 4 Fridays)' : '') : ', not at youth recently') : '') + '</div>';
   var cr = [];
@@ -1006,8 +1032,9 @@ function sheetPerson(sh) {
     return '<button class="opt" role="radio" aria-checked="' + (d.status === s.code) + '" style="--c:' + s.c + ';--bgc:' + s.bg + '" data-act="setStatus" data-code="' + s.code + '"><i></i>' + esc(s.label) + '</button>';
   }).join('') + '</div>';
   if (d.status === 'sponsor') {
-    h += '<div class="field"><label for="amt">How much sponsorship is needed (rand)</label><input id="amt" inputmode="numeric" pattern="[0-9]*" placeholder="e.g. 850" value="' + esc(d.sponsorAmount) + '" data-field="sponsorAmount"></div>' +
-      (price ? '<div class="quick"><button data-act="amt" data-v="' + price + '">Full ticket ' + fmtR(price) + '</button><button data-act="amt" data-v="' + Math.round(price / 2) + '">Half ' + fmtR(price / 2) + '</button><button data-act="amt" data-v="' + Math.round(price / 4) + '">Quarter ' + fmtR(price / 4) + '</button></div>' : '');
+    h += '<div class="field"><label for="amt">How much can they put towards the ' + fmtR(price) + ' ticket? (rand)</label><input id="amt" inputmode="numeric" pattern="[0-9]*" placeholder="e.g. 300" value="' + esc(d.sponsorAmount) + '" data-field="sponsorAmount"></div>' +
+      '<div class="quick">' + [0, 0.25, 0.5, 0.75].map(function (f) { var v = Math.round(price * f); return '<button data-act="amt" data-v="' + v + '">' + (v ? fmtR(v) : 'Nothing, R0') + '</button>'; }).join('') + '</div>' +
+      '<div class="needline" id="needline">' + needText(d.sponsorAmount, price) + '</div>';
   }
   if (d.status === 'confirming') {
     h += '<div class="field"><label for="cby">They will confirm by</label><input id="cby" type="date" value="' + esc(d.confirmBy) + '" data-field="confirmBy"></div>' +
@@ -1284,6 +1311,7 @@ document.addEventListener('click', function (ev) {
 });
 document.addEventListener('input', function (ev) {
   var t = ev.target;
+  if (t.id === 'amt') { var nl = $('#needline'); if (nl) nl.innerHTML = needText(t.value.replace(/[^0-9]/g, ''), ticketPrice()); return; }
   if (t.getAttribute('data-act') === 'search') { S.search = t.value; var pos = t.selectionStart; var panelPos = window.scrollY; render(); var el = $('[data-act="search"]'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) {} } window.scrollTo(0, panelPos); }
 });
 document.addEventListener('keydown', function (ev) {
